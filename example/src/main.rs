@@ -10,6 +10,12 @@ fn main() {
                 .color_name(|color| format!("rgb({}, {}, {})", color.r, color.g, color.b))
                 .build(),
         )
+        // CI waits for this line before it clicks the magnifier.
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                println!("loaded {}", webview.label());
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             app.hue_hunter().pick(move |picked| {

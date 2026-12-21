@@ -47,11 +47,6 @@ pub fn serve(
     on_input: impl FnOnce(Input),
 ) -> Response<Cow<'static, [u8]>> {
     let path = request.uri().path();
-    eprintln!(
-        "[hue-hunter debug] serve {} {}",
-        request.method(),
-        request.uri()
-    );
     if let Some(input) = path.strip_prefix("/input/") {
         return match Input::parse(input) {
             Some(input) => {
@@ -187,12 +182,6 @@ pub fn render<R: Runtime>(
         serde_json::to_string(&Position { x, y }),
         serde_json::to_string(&pixels),
     ) {
-        static FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        if FRAMES.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 30 {
-            eprintln!("[hue-hunter debug] first frame, url {:?}", window.url());
-            let _ = window.eval("fetch('input/debug-' + (typeof window.__hueHunter) + '-' + document.readyState, {method: 'POST'}).catch(e => document.title = String(e))");
-            let _ = window.eval("['mousemove','mousedown','click','keydown'].forEach(t => document.addEventListener(t, () => fetch('input/debug-' + t, {method: 'POST'}), {once: true}))");
-        }
         let _ = window.eval(format!("window.__hueHunter?.frame({position}, {pixels})"));
     }
 }
