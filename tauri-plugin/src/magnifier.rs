@@ -4,8 +4,8 @@ use hue_hunter_sampler::types::{Color, Point};
 use serde::Serialize;
 use tauri::http::{header, Request, Response, StatusCode};
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, Runtime, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
+    AppHandle, LogicalPosition, LogicalSize, PhysicalPosition, Runtime, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
 };
 
 use crate::lens::Lens;
@@ -150,22 +150,19 @@ struct PixelGrid<'a> {
     square_size: u32,
 }
 
-/// Draws one sampled frame in the magnifier, if it is open.
+/// Draws one sampled frame in the magnifier.
 pub fn render<R: Runtime>(
-    app: &AppHandle<R>,
+    window: &WebviewWindow<R>,
     cursor: Point,
     lens: Lens,
     grid: &[Vec<Color>],
     center: Color,
     color_name: Option<&str>,
 ) {
-    let Some(window) = app.get_webview_window(LABEL) else {
-        return;
-    };
     let scale = window.scale_factor().unwrap_or(1.0);
     let origin = window.outer_position().unwrap_or_default();
 
-    let (x, y) = page_cursor(physical_cursor(&window, cursor, scale), origin, scale);
+    let (x, y) = page_cursor(physical_cursor(window, cursor, scale), origin, scale);
     let pixels = PixelGrid {
         center_color: center,
         color_name,
