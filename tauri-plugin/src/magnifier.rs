@@ -47,7 +47,11 @@ pub fn serve(
     on_input: impl FnOnce(Input),
 ) -> Response<Cow<'static, [u8]>> {
     let path = request.uri().path();
-    eprintln!("[hue-hunter debug] serve {} {}", request.method(), request.uri());
+    eprintln!(
+        "[hue-hunter debug] serve {} {}",
+        request.method(),
+        request.uri()
+    );
     if let Some(input) = path.strip_prefix("/input/") {
         return match Input::parse(input) {
             Some(input) => {
