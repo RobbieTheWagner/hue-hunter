@@ -191,6 +191,7 @@ pub fn render<R: Runtime>(
         if FRAMES.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 30 {
             eprintln!("[hue-hunter debug] first frame, url {:?}", window.url());
             let _ = window.eval("fetch('input/debug-' + (typeof window.__hueHunter) + '-' + document.readyState, {method: 'POST'}).catch(e => document.title = String(e))");
+            let _ = window.eval("['mousemove','mousedown','click','keydown'].forEach(t => document.addEventListener(t, () => fetch('input/debug-' + t, {method: 'POST'}), {once: true}))");
         }
         let _ = window.eval(format!("window.__hueHunter?.frame({position}, {pixels})"));
     }
