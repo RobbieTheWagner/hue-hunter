@@ -1,11 +1,9 @@
 node_modules/
-dist/
-.vite/
 *.log
 .DS_Store
 
 # Rust
-rust-sampler/target/
+target/
 
 # IDE
 .vscode/

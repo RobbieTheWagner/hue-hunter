@@ -1,17 +1,18 @@
 import './styles.css';
 
+import { onFrame, send } from './bridge';
 import {
   calculateActualSquareSize,
   calculateGridSize,
-} from '../src/utils/grid-calculation';
-import { centerGrid } from '../src/utils/pixel-grid-utils';
-import type { PixelGridData, PositionData } from '../src/types';
+} from './grid-calculation';
+import { centerGrid } from './pixel-grid';
+import type { PixelGridData, PositionData } from './types';
 
 class MagnifierRenderer {
   private magnifierContainer: Element;
   private magnifierCircle: Element;
   private pixelGrid: Element;
-  private colorName: Element;
+  private colorName: HTMLElement;
   private hexCode: Element;
   private currentDiameter = 180; // Default matches index.html
   private currentSquareSize = 20; // Default square size
@@ -50,10 +51,10 @@ class MagnifierRenderer {
   private initialize(): void {
     this.createPixelGrid(9);
     this.setupEventListeners();
-    this.setupIpcListeners();
-
-    // Signal that magnifier is ready
-    window.magnifierAPI.send.ready();
+    onFrame((position, grid) => {
+      this.updatePosition(position);
+      this.updatePixelGrid(grid);
+    });
 
     // Focus the window for keyboard events
     window.focus();
@@ -128,13 +129,13 @@ class MagnifierRenderer {
   private setupEventListeners(): void {
     // Click to select color
     document.addEventListener('click', () => {
-      window.magnifierAPI.send.colorSelected();
+      send('select');
     });
 
     // Escape to cancel
     document.addEventListener('keydown', (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        window.magnifierAPI.send.cancelled();
+        send('cancel');
       }
     });
 
@@ -148,7 +149,7 @@ class MagnifierRenderer {
 
         if (e.altKey) {
           // No throttling for density changes - keep them responsive
-          window.magnifierAPI.send.zoomDensity(delta);
+          send(`zoom-density/${delta}`);
         } else {
           // Throttle diameter changes to prevent rapid fire zooming
           const now = Date.now();
@@ -160,80 +161,74 @@ class MagnifierRenderer {
           }
           this.lastDiameterZoomTime = now;
 
-          window.magnifierAPI.send.zoomDiameter(delta);
+          send(`zoom-diameter/${delta}`);
         }
       },
       { passive: false }
     );
   }
 
-  private setupIpcListeners(): void {
-    // Listen for position updates
-    window.magnifierAPI.on.updatePosition((data: PositionData) => {
-      const displayX = data.displayX || 0;
-      const displayY = data.displayY || 0;
-      // Keep container offset fixed at 100px (half of initial 200px container)
-      // The circle will be centered within the container via flexbox
-      const offset = 100;
-      const translateX = data.x - displayX - offset;
-      const translateY = data.y - displayY - offset;
+  private updatePosition(data: PositionData): void {
+    // Keep container offset fixed at 100px (half of initial 200px container)
+    // The circle will be centered within the container via flexbox
+    const offset = 100;
+    const translateX = data.x - offset;
+    const translateY = data.y - offset;
 
-      (this.magnifierContainer as HTMLElement).style.transform =
-        `translate(${translateX}px, ${translateY}px)`;
+    (this.magnifierContainer as HTMLElement).style.transform =
+      `translate(${translateX}px, ${translateY}px)`;
 
-      // Show circle on first position update (after it's correctly positioned)
-      if (!this.hasShownCircle) {
-        this.hasShownCircle = true;
-        this.magnifierCircle.classList.remove('opacity-0');
-      }
-    });
+    // Show circle on first position update (after it's correctly positioned)
+    if (!this.hasShownCircle) {
+      this.hasShownCircle = true;
+      this.magnifierCircle.classList.remove('opacity-0');
+    }
+  }
 
-    // Listen for pixel grid updates
-    window.magnifierAPI.on.updatePixelGrid((data: PixelGridData) => {
-      const centerColor = data.centerColor;
-      const currentColorName = data.colorName || 'Unknown';
+  private updatePixelGrid(data: PixelGridData): void {
+    const centerColor = data.centerColor;
 
-      this.colorName.textContent = currentColorName;
-      this.hexCode.textContent = centerColor.hex.toUpperCase();
+    this.colorName.textContent = data.colorName ? `${data.colorName}:` : '';
+    this.colorName.hidden = !data.colorName;
+    this.hexCode.textContent = centerColor.hex.toUpperCase();
 
-      // Check what needs updating BEFORE modifying state
-      const needsSquareSizeUpdate =
-        data.squareSize && data.squareSize !== this.currentSquareSize;
-      const needsDiameterUpdate =
-        data.diameter && data.diameter !== this.currentDiameter;
+    // Check what needs updating BEFORE modifying state
+    const needsSquareSizeUpdate =
+      data.squareSize && data.squareSize !== this.currentSquareSize;
+    const needsDiameterUpdate =
+      data.diameter && data.diameter !== this.currentDiameter;
 
-      // Update state
-      if (needsSquareSizeUpdate) {
-        this.currentSquareSize = data.squareSize;
-      }
-      if (needsDiameterUpdate) {
-        this.currentDiameter = data.diameter;
-      }
+    // Update state
+    if (needsSquareSizeUpdate) {
+      this.currentSquareSize = data.squareSize;
+    }
+    if (needsDiameterUpdate) {
+      this.currentDiameter = data.diameter;
+    }
 
-      // Calculate grid size based on current diameter and square size
-      const calculatedGridSize = this.currentGridSize;
-      const needsGridUpdate = calculatedGridSize !== this.lastRenderedGridSize;
+    // Calculate grid size based on current diameter and square size
+    const calculatedGridSize = this.currentGridSize;
+    const needsGridUpdate = calculatedGridSize !== this.lastRenderedGridSize;
 
-      // Update grid and circle together
-      if (needsGridUpdate) {
-        this.createPixelGrid(calculatedGridSize);
-      }
+    // Update grid and circle together
+    if (needsGridUpdate) {
+      this.createPixelGrid(calculatedGridSize);
+    }
 
-      if (needsDiameterUpdate) {
-        this.updateMagnifierSize(this.currentDiameter);
-      }
+    if (needsDiameterUpdate) {
+      this.updateMagnifierSize(this.currentDiameter);
+    }
 
-      const size = this.lastRenderedGridSize;
-      centerGrid(data.pixels, size).forEach((row, r) =>
-        row.forEach((color, c) => {
-          const index = r * size + c;
-          if (color && this.shownHex[index] !== color.hex) {
-            this.shownHex[index] = color.hex;
-            this.pixels[index]!.style.backgroundColor = color.hex;
-          }
-        })
-      );
-    });
+    const size = this.lastRenderedGridSize;
+    centerGrid(data.pixels, size).forEach((row, r) =>
+      row.forEach((color, c) => {
+        const index = r * size + c;
+        if (color && this.shownHex[index] !== color.hex) {
+          this.shownHex[index] = color.hex;
+          this.pixels[index]!.style.backgroundColor = color.hex;
+        }
+      })
+    );
   }
 }
 

@@ -1,5 +1,5 @@
 use serde::ser::SerializeStruct;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Serialize, Serializer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Color {
@@ -35,30 +35,6 @@ impl Serialize for Color {
 pub struct Point {
     pub x: i32,
     pub y: i32,
-}
-
-#[derive(Debug, Serialize)]
-pub struct PixelData {
-    pub cursor: Point,
-    pub center: Color,
-    pub grid: Vec<Vec<Color>>,
-    pub timestamp: u64,
-}
-
-#[derive(Debug, PartialEq, Eq, Deserialize)]
-#[serde(tag = "command")]
-pub enum Command {
-    #[serde(rename = "start")]
-    Start { grid_size: usize, sample_rate: u64 },
-    #[serde(rename = "update_grid")]
-    UpdateGrid { grid_size: usize },
-    #[serde(rename = "stop")]
-    Stop,
-}
-
-#[derive(Debug, Serialize)]
-pub struct ErrorResponse {
-    pub error: String,
 }
 
 pub trait PixelSampler {

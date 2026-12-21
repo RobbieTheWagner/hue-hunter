@@ -4,7 +4,7 @@ A high-performance, cross-platform pixel sampling tool written in Rust for the H
 
 ## Overview
 
-This Rust binary provides continuous, real-time pixel sampling for the Hue Hunter color picker's magnifier feature. It communicates with the Electron main process via JSON over stdin/stdout.
+This library reads the pixels around the cursor on macOS, Windows and Linux. It is the sampler behind [`tauri-plugin-hue-hunter`](../tauri-plugin), which most apps should use instead.
 
 ## Platform Support
 
@@ -87,91 +87,26 @@ systemctl --user status pipewire
 - The permission token is saved in `~/.local/share/hue-hunter/screencast-token`
 - Future launches will use the saved token automatically (no permission dialog)
 
-## Building
+## Usage
 
-### Development Build
+```rust
+use hue_hunter_sampler::sampler::create_sampler;
 
-```bash
-cargo build
+let mut sampler = create_sampler()?;
+let cursor = sampler.get_cursor_position()?;
+// 9 rows of 9 colors centered on the cursor.
+let grid = sampler.sample_grid(cursor.x, cursor.y, 9)?;
+println!("{}", grid[4][4].hex_string());
 ```
 
-The debug binary will be at `target/debug/hue-hunter-sampler`
-
-### Release Build
-
-```bash
-cargo build --release
-```
-
-The optimized binary will be at `target/release/hue-hunter-sampler`
-
-## Communication Protocol
-
-### Input (Commands from Electron)
-
-Commands are sent as JSON over stdin, one per line:
-
-```json
-{"command": "start", "grid_size": 9, "sample_rate": 60}
-{"command": "update_grid", "grid_size": 11}
-{"command": "stop"}
-```
-
-#### Start Command
-
-- `grid_size`: Number of pixels in each dimension (e.g., 9 = 9x9 grid)
-- `sample_rate`: Target sampling frequency in Hz (e.g., 60 = 60 FPS)
-
-#### Update Grid Command
-
-- `grid_size`: New grid size to use
-
-#### Stop Command
-
-- No parameters, cleanly exits the sampler
-
-### Output (Pixel Data to Electron)
-
-Pixel data is sent as JSON over stdout, one object per sample:
-
-```json
-{
-  "cursor": {"x": 100, "y": 200},
-  "center": {"r": 255, "g": 128, "b": 64, "hex": "#FF8040"},
-  "grid": [
-    [
-      {"r": 255, "g": 128, "b": 64, "hex": "#FF8040"},
-      {"r": 254, "g": 127, "b": 63, "hex": "#FE7F3F"},
-      ...
-    ],
-    ...
-  ],
-  "timestamp": 1700000000000
-}
-```
-
-### Error Output
-
-Errors are sent as JSON to stdout:
-
-```json
-{
-  "error": "Failed to capture screen: permission denied"
-}
-```
-
-Debug/diagnostic messages are sent to stderr.
-
-## Performance Notes
-
-Each frame captures once and serializes the grid as JSON. The picker requests 15 frames per second. On an Apple Silicon Mac, a 13x13 grid takes about 18 ms per frame when run unthrottled. On Linux, frames come from a buffer captured once per pick, so the per-frame cost is only the lookup and JSON.
+On Linux, turn on the `x11` feature, or `wayland`, which also turns on `x11`. Without either, `create_sampler` returns an error on Linux.
 
 ## Permissions
 
 ### macOS
 
 - Requires "Screen Recording" permission in System Preferences → Security & Privacy → Screen Recording
-- Electron app must be granted this permission
+- The permission belongs to the app that links this crate
 
 ### Linux (Wayland)
 
@@ -189,17 +124,3 @@ Each frame captures once and serializes the grid as JSON. The picker requests 15
 
 - No special permissions required
 - Uses standard GDI APIs
-
-## Integration with Electron
-
-The `RustSamplerManager` class handles spawning and communicating with this binary.
-
-### Development Mode
-
-Binary location: `rust-sampler/target/debug/hue-hunter-sampler`
-
-### Production Mode
-
-Binary location: `<app.resourcesPath>/hue-hunter-sampler` (or `.exe` on Windows)
-
-The binary is automatically bundled with the Electron app during packaging.

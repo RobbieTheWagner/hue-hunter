@@ -1,0 +1,15 @@
+[package]
+name = "hue-hunter-example"
+version = "0.0.0"
+description = "Opens the picker and prints the color you click"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-hue-hunter = { path = "../tauri-plugin" }

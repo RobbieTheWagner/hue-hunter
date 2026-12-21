@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   calculateActualSquareSize,
-  calculateBufferedGridSize,
   calculateGridSize,
-} from '../src/utils/grid-calculation';
+} from '../renderer/grid-calculation';
 
 describe('grid-calculation', () => {
   describe('calculateGridSize', () => {
@@ -56,71 +55,6 @@ describe('grid-calculation', () => {
     });
   });
 
-  describe('calculateBufferedGridSize', () => {
-    it('should add buffer of 2 squares in each direction by default', () => {
-      // Base: 180 / 20 = 9
-      // Buffered: 9 + 2*2 = 13
-      expect(calculateBufferedGridSize(180, 20)).toBe(13);
-    });
-
-    it('should add custom buffer when specified', () => {
-      // Base: 180 / 20 = 9
-      // Buffered with buffer=3: 9 + 3*2 = 15
-      expect(calculateBufferedGridSize(180, 20, 3)).toBe(15);
-
-      // Buffered with buffer=1: 9 + 1*2 = 11
-      expect(calculateBufferedGridSize(180, 20, 1)).toBe(11);
-    });
-
-    it('should ensure result is always odd', () => {
-      // Base: 200 / 20 = 10 → 11 (made odd)
-      // Buffered: 11 + 2*2 = 15 (odd)
-      expect(calculateBufferedGridSize(200, 20)).toBe(15);
-
-      // Base: 160 / 20 = 8 → 9 (made odd)
-      // Buffered: 9 + 2*2 = 13 (odd)
-      expect(calculateBufferedGridSize(160, 20)).toBe(13);
-    });
-
-    it('should handle small grids correctly', () => {
-      // Base: 60 / 20 = 3
-      // Buffered: 3 + 2*2 = 7
-      expect(calculateBufferedGridSize(60, 20)).toBe(7);
-    });
-
-    it('buffer of 0 equals base grid size', () => {
-      const diameter = 180;
-      const squareSize = 20;
-      expect(calculateBufferedGridSize(diameter, squareSize, 0)).toBe(
-        calculateGridSize(diameter, squareSize)
-      );
-    });
-
-    it('should always return odd numbers', () => {
-      const testCases = [
-        { diameter: 120, squareSize: 10, buffer: 2 },
-        { diameter: 180, squareSize: 15, buffer: 3 },
-        { diameter: 420, squareSize: 25, buffer: 1 },
-        { diameter: 300, squareSize: 18, buffer: 2 },
-      ];
-
-      testCases.forEach(({ diameter, squareSize, buffer }) => {
-        const result = calculateBufferedGridSize(diameter, squareSize, buffer);
-        expect(result % 2).toBe(1);
-      });
-    });
-
-    it('should be greater than base grid size when buffer > 0', () => {
-      const diameter = 180;
-      const squareSize = 20;
-      const baseSize = calculateGridSize(diameter, squareSize);
-      const bufferedSize = calculateBufferedGridSize(diameter, squareSize);
-
-      expect(bufferedSize).toBeGreaterThan(baseSize);
-      expect(bufferedSize - baseSize).toBe(4); // buffer of 2 in each direction
-    });
-  });
-
   describe('calculateActualSquareSize', () => {
     it('should divide diameter evenly by grid size', () => {
       expect(calculateActualSquareSize(180, 9)).toBe(20);
@@ -168,20 +102,6 @@ describe('grid-calculation', () => {
       const grid3 = calculateGridSize(240, squareSize);
       expect(grid3).toBe(13); // 240/20 = 12 → 13 (round up)
     });
-
-    it('should maintain buffer gap when diameter changes', () => {
-      const squareSize = 20;
-
-      // At 180px
-      const base1 = calculateGridSize(180, squareSize);
-      const buffered1 = calculateBufferedGridSize(180, squareSize);
-      expect(buffered1 - base1).toBe(4);
-
-      // At 210px
-      const base2 = calculateGridSize(210, squareSize);
-      const buffered2 = calculateBufferedGridSize(210, squareSize);
-      expect(buffered2 - base2).toBe(4);
-    });
   });
 
   describe('integration: square size changes', () => {
@@ -199,20 +119,6 @@ describe('grid-calculation', () => {
       // Increase to 30px squares (fewer squares fit)
       const grid3 = calculateGridSize(diameter, 30);
       expect(grid3).toBe(7); // 180/30 = 6 → 7 (round up to odd)
-    });
-
-    it('should maintain buffer gap when square size changes', () => {
-      const diameter = 180;
-
-      // At 20px squares
-      const base1 = calculateGridSize(diameter, 20);
-      const buffered1 = calculateBufferedGridSize(diameter, 20);
-      expect(buffered1 - base1).toBe(4);
-
-      // At 15px squares
-      const base2 = calculateGridSize(diameter, 15);
-      const buffered2 = calculateBufferedGridSize(diameter, 15);
-      expect(buffered2 - base2).toBe(4);
     });
   });
 });
