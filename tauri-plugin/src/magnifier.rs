@@ -74,6 +74,9 @@ fn respond(status: StatusCode, mime: &str, body: &'static [u8]) -> Response<Cow<
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, mime)
+        // WebKit treats a custom scheme's module scripts as cross-origin, and
+        // won't run them without this.
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .body(Cow::Borrowed(body))
         .expect("a static response is valid")
 }
@@ -184,11 +187,11 @@ pub fn render<R: Runtime>(
         serde_json::to_string(&Position { x, y }),
         serde_json::to_string(&pixels),
     ) {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| {
+        static FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        if FRAMES.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 30 {
             eprintln!("[hue-hunter debug] first frame, url {:?}", window.url());
             let _ = window.eval("fetch('input/debug-' + (typeof window.__hueHunter) + '-' + document.readyState, {method: 'POST'}).catch(e => document.title = String(e))");
-        });
+        }
         let _ = window.eval(format!("window.__hueHunter?.frame({position}, {pixels})"));
     }
 }
