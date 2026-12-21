@@ -69,9 +69,6 @@ fn respond(status: StatusCode, mime: &str, body: &'static [u8]) -> Response<Cow<
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, mime)
-        // WebKit treats a custom scheme's module scripts as cross-origin, and
-        // won't run them without this.
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .body(Cow::Borrowed(body))
         .expect("a static response is valid")
 }
