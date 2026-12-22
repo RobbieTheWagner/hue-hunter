@@ -1,9 +1,27 @@
 # Release Process
 
-hue-hunter publishes two crates to crates.io: `hue-hunter-sampler` and `tauri-plugin-hue-hunter`.
+hue-hunter publishes two crates to crates.io: `hue-hunter-sampler` and `tauri-plugin-hue-hunter`. Releases are managed by [release-plan](https://github.com/embroider-build/release-plan), the same way as an npm package.
 
-1. Bump `version` in `rust-sampler/Cargo.toml` and `tauri-plugin/Cargo.toml`. If the sampler changed, also bump the plugin's `hue-hunter-sampler` dependency to match.
-2. Add the release to `CHANGELOG.md`.
-3. Merge to `main`, then tag it: `git tag v<plugin version> && git push --tags`.
+## Labels decide the version
 
-The tag runs `.github/workflows/release.yml`, which publishes the sampler and then the plugin. It needs a `CARGO_REGISTRY_TOKEN` repository secret with publish rights to both crates.
+Every PR needs one of these labels:
+
+| Label | Change | Bump |
+| --- | --- | --- |
+| `breaking` | Breaking change | 0.x: minor. 1.x and later: major |
+| `enhancement` | New feature | 0.x: patch. 1.x and later: minor |
+| `bug` | Bug fix | patch |
+| `documentation`, `internal` | Docs, CI, refactors | patch |
+
+A PR changes only the crates whose directories it touches. A release of `hue-hunter-sampler` also bumps `tauri-plugin-hue-hunter`, which depends on it. The 0.x bumps follow Cargo's semver rules and are set by `semverIncrementAs` in each crate's `package.json`.
+
+## Releasing
+
+1. Merging a labeled PR to `main` opens or updates a **Prepare Release** PR. It bumps the versions, updates `CHANGELOG.md`, and copies the new versions into `Cargo.toml` and `Cargo.lock`.
+2. Merge the Prepare Release PR. `.github/workflows/publish.yml` publishes the sampler, then the plugin, to crates.io. Then it tags each crate (for example `v0.2.0-hue-hunter-sampler`) and creates its GitHub release.
+
+Publishing needs a `CARGO_REGISTRY_TOKEN` repository secret with publish rights to both crates. A version already on crates.io is skipped, so a failed run can be rerun.
+
+## Versions
+
+Each crate's `package.json` holds its version, because that's what release-plan reads and bumps. Nothing is published to npm (`skipNpmPublish`). `scripts/sync-cargo-versions.mjs` copies the versions into the Cargo files, and CI fails if they drift. Don't edit a crate's version by hand; let release-plan do it.

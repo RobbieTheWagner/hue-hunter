@@ -1492,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "hue-hunter-sampler"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "ashpd",
  "core-foundation 0.9.4",
@@ -3423,7 +3423,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-hue-hunter"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "hue-hunter-sampler",
  "objc2",

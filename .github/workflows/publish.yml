@@ -1,0 +1,64 @@
+# Runs when a Prepare Release PR merges, which is the only change to
+# .release-plan.json.
+
+name: Publish
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.release-plan.json'
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to crates.io
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - run: node scripts/sync-cargo-versions.mjs --check
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev libx11-dev libpipewire-0.3-dev libspa-0.2-dev \
+            libclang-dev pkg-config
+      # The sampler goes first, because the plugin depends on it. Versions
+      # already on crates.io are skipped, so a failed run can be rerun.
+      - name: Publish crates
+        run: |
+          for dir in rust-sampler tauri-plugin; do
+            name=$(jq -r .name $dir/package.json)
+            version=$(jq -r .version $dir/package.json)
+            status=$(curl -s -o /dev/null -w '%{http_code}' \
+              -A 'hue-hunter release workflow (github.com/RobbieTheWagner/hue-hunter)' \
+              "https://crates.io/api/v1/crates/$name/$version")
+            if [ "$status" = 200 ]; then
+              echo "$name $version is already on crates.io"
+            else
+              cargo publish -p "$name"
+            fi
+          done
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      # Tags and GitHub releases come after crates.io, so a release never
+      # points at a version that failed to publish.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Tag and create GitHub releases
+        run: pnpm release-plan publish
+        env:
+          GITHUB_AUTH: ${{ secrets.GITHUB_TOKEN }}

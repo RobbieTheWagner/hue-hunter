@@ -1,0 +1,21 @@
+{
+  "name": "tauri-plugin-hue-hunter",
+  "version": "0.0.0",
+  "description": "Version and release config for the tauri-plugin-hue-hunter crate. Nothing here is published to npm.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RobbieTheWagner/hue-hunter.git",
+    "directory": "tauri-plugin"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "hue-hunter-sampler": "workspace:*"
+  },
+  "release-plan": {
+    "skipNpmPublish": true,
+    "semverIncrementAs": {
+      "major": "minor",
+      "minor": "patch"
+    }
+  }
+}

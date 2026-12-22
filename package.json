@@ -1,0 +1,16 @@
+{
+  "name": "hue-hunter-workspace",
+  "private": true,
+  "description": "Runs release-plan for the hue-hunter crates. Each crate's package.json carries its version, which scripts/sync-cargo-versions.mjs copies into Cargo.toml.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RobbieTheWagner/hue-hunter.git"
+  },
+  "scripts": {
+    "sync-cargo-versions": "node scripts/sync-cargo-versions.mjs"
+  },
+  "devDependencies": {
+    "release-plan": "^0.20.1"
+  },
+  "packageManager": "pnpm@10.24.0"
+}

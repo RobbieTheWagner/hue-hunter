@@ -36,4 +36,4 @@ Unit tests cover the lens math, the scheme's routing and input parsing, cursor m
 
 ## Releases
 
-See `RELEASE.md`. A `v*` tag publishes both crates to crates.io.
+See `RELEASE.md`. release-plan picks versions from PR labels, and merging its Prepare Release PR publishes to crates.io. Each crate's version lives in its `package.json` and is copied into `Cargo.toml` by `scripts/sync-cargo-versions.mjs`. The JS files in the repo exist only for that.
