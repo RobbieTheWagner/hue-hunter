@@ -17,6 +17,7 @@
 //! ```
 
 use std::fmt;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -52,6 +53,8 @@ pub enum Error {
     Sampler(String),
     /// The magnifier window could not open.
     Window(tauri::Error),
+    /// Sampling or the app's `color_name` function panicked.
+    Panicked,
 }
 
 impl fmt::Display for Error {
@@ -59,6 +62,7 @@ impl fmt::Display for Error {
         match self {
             Error::Sampler(error) => write!(f, "could not sample the screen: {error}"),
             Error::Window(error) => write!(f, "could not open the magnifier: {error}"),
+            Error::Panicked => write!(f, "the color picker panicked"),
         }
     }
 }
@@ -217,7 +221,10 @@ impl<R: Runtime> HueHunter<R> {
     fn run(&self, label: &str) -> End {
         let escape = self.listen_for_escape(label);
         let mut magnifier = None;
-        let end = self.sample(label, &mut magnifier);
+        // A panic must still release Escape, the window and the slot, or no
+        // later pick could start.
+        let end = panic::catch_unwind(AssertUnwindSafe(|| self.sample(label, &mut magnifier)))
+            .unwrap_or(End::Fail(Error::Panicked));
 
         if escape {
             if let Some(shortcuts) = self.app.try_state::<GlobalShortcut<R>>() {

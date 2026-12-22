@@ -51,12 +51,16 @@ impl PixelSampler for FakeSampler {
 
 impl Screen {
     fn new() -> Self {
+        Self::with(Builder::new())
+    }
+
+    fn with(builder: Builder) -> Self {
         let (waiting_tx, waiting) = channel();
         let (steps, steps_rx) = channel();
         let steps_rx = Arc::new(Mutex::new(steps_rx));
         let (done, picked) = channel();
 
-        let plugin = Builder::new()
+        let plugin = builder
             .sampler(move || {
                 let sampler = FakeSampler {
                     waiting: waiting_tx.clone(),
@@ -218,4 +222,15 @@ fn a_new_pick_waits_until_the_last_one_has_cleaned_up() {
 
     assert!(screen.pick());
     assert_ne!(screen.label(), first);
+}
+
+#[test]
+fn a_panic_ends_the_pick_and_frees_it_for_the_next_one() {
+    let screen = Screen::with(Builder::new().color_name(|_| panic!("no name")));
+    screen.pick();
+    screen.step(Ok(RED));
+    screen.step(Ok(RED));
+
+    assert!(matches!(screen.picked(), Err(Error::Panicked)));
+    assert!(screen.pick());
 }
