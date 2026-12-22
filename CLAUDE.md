@@ -4,59 +4,40 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Hue Hunter is a cross-platform magnifying color picker library for Electron apps. A Rust binary does the platform-specific pixel sampling (macOS: Core Graphics, Windows: GDI, Linux: X11 or Wayland via XDG Portal + PipeWire); TypeScript in the Electron main process orchestrates it and drives a fullscreen transparent magnifier window.
+Hue Hunter is a magnifying screen color picker, shipped as the Tauri plugin `tauri-plugin-hue-hunter`. The `hue-hunter-sampler` crate reads screen pixels on each platform. The plugin runs a pick session, opens a full-screen transparent magnifier window, and streams sampled frames to it. Swach is its main user.
 
-Package manager is pnpm (Node >= 24). Rust toolchain required (`postinstall` builds the Rust binary).
+The repository is a Cargo workspace (`rust-sampler`, `tauri-plugin`, `example`). It also has a pnpm project that only builds and tests the magnifier page. The toolchain is pinned in `rust-toolchain.toml`.
 
 ## Commands
 
 ```bash
-pnpm build              # Build everything: Rust (release) + tsc + magnifier renderer
-pnpm build:rust         # Rust binary, release mode (--features x11,wayland)
-pnpm build:rust:dev     # Rust binary, debug mode
-pnpm build:ts           # tsc → dist/
-pnpm start              # Run the dev-app test harness (builds debug Rust binary first)
+pnpm build              # Build renderer/ into tauri-plugin/magnifier/ (commit the output)
+pnpm lint               # eslint plus tsc
+pnpm test               # Vitest for the page's grid math (tests/*.test.ts)
 
-pnpm test               # Vitest (tests/*.test.ts); manager and picker tests spawn tests/fixtures/fake-sampler.mjs; picker tests fake Electron
-pnpm test:watch
-pnpm vitest run tests/grid-calculation.test.ts   # single test file
-pnpm test:rust          # cargo test in rust-sampler/
-cd rust-sampler && cargo test <name>             # single Rust test
-
-pnpm lint               # eslint . plus a type-check of renderer/ (tsconfig.renderer.json)
-pnpm lint:rust          # cargo clippy --all-targets -- -D warnings (warnings fail CI)
-pnpm format             # prettier --write .
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p hue-hunter-example   # Opens the picker and prints the picked color
 ```
 
-The magnifier renderer is built with `vite build -c vite.magnifier.config.ts` (part of `pnpm build`; there is no separate `build:renderer` script). Output goes to `.vite/renderer/`, which is shipped in the npm package alongside `dist/`.
-
-On Linux, building the Rust binary needs system packages: `libx11-dev`, `pkg-config`, `libpipewire-0.3-dev`, `libspa-0.2-dev`.
+On Linux, building needs `libx11-dev`, `pkg-config`, `libpipewire-0.3-dev`, `libspa-0.2-dev`, `libclang-dev`, and Tauri's WebKitGTK packages.
 
 ## Architecture
 
-Three layers communicating over two boundaries:
+1. **Sampler (`rust-sampler/`)** is a library. The `PixelSampler` trait in `types.rs` has `get_cursor_position` and `sample_grid`, and `sampler::create_sampler` picks the platform backend in `src/sampler/` (`macos.rs`, `windows.rs`, `linux.rs`, `wayland_portal.rs`). macOS, X11 and Wayland decode pixels through `frame.rs`. Both Linux backends capture one frozen frame per pick, because Linux can't exclude the magnifier window from a capture. The Linux backends are Cargo features (`x11`, and `wayland`, which implies `x11`). The plugin turns on `wayland` by default.
 
-1. **Main process library (`src/`)** — the published API.
-   - `picker.ts`: `ColorPicker` class, the entry point. `pickColor()` returns a hex string or `null` on cancel. Creates the fullscreen transparent magnifier `BrowserWindow`, handles click/escape/scroll input. It calls `ensureStarted()` *before* showing the window so OS permission dialogs (macOS Screen Recording, Wayland portal) appear while still clickable — keep that ordering.
-   - `manager.ts`: `RustSamplerManager` spawns the Rust binary as a child process and exchanges newline-delimited JSON over stdin/stdout (commands in: `start`/`update_grid`/`stop`; pixel data out).
-   - `utils/`: grid math (`calculateGridSize(diameter, squareSize)`); grid size changes from zooming are forwarded to Rust via `update_grid`.
+2. **Plugin (`tauri-plugin/src/`)**
+   - `lib.rs` holds the `Builder`, the `HueHunterExt` trait, and the session. `pick` spawns one thread per pick. That thread alone registers and unregisters Escape, opens and destroys the window, and samples at 15 fps. The `Slot` stays `Active` until the thread has cleaned up, so the next pick can't start alongside it. Each pick's window has its own label (`hue-hunter-<n>`). Page input, Escape and window events carry that label and only ask the open pick to end, so ones left over from a finished pick are ignored. The magnifier opens only after the first sample succeeds, so the macOS Screen Recording prompt is not hidden behind it. Keep that ordering.
+   - `magnifier.rs` opens the window, renders frames with `window.eval("window.__hueHunter?.frame(...)")`, and serves the `hue-hunter://` scheme. That scheme serves the embedded page and takes input as `/input/select`, `/input/cancel`, `/input/zoom-diameter/<n>` and `/input/zoom-density/<n>`. The plugin has no Tauri commands or permissions.
+   - `lens.rs` holds the zoom state and grid math.
+   - Escape is a global shortcut while the picker is open, when the app has registered `tauri-plugin-global-shortcut`. Its handler only records the cancel. On X11 it runs on global-hotkey's thread, and unregistering from there deadlocks.
 
-2. **Rust sampler (`rust-sampler/`)** — standalone binary `hue-hunter-sampler`. `sampling.rs` owns the command loop and is platform-independent. Platform implementations in `src/sampler/` (`macos.rs`, `windows.rs`, `linux.rs`, `wayland_portal.rs`) only provide `get_cursor_position` and `sample_grid`. macOS, X11 and Wayland read pixels through `frame.rs` (`Frame` plus a `PixelFormat` byte order). Both Linux backends capture one frozen frame per pick, because Linux can't exclude the magnifier window from a capture. Linux backends are Cargo features (`x11`, `wayland`, where `wayland` implies `x11`), both off by default — builds must pass `--features x11,wayland` (the pnpm scripts do). Tests in `rust-sampler/tests/` cover the wire protocol, `Frame` decoding, and the sampling loop with a fake sampler. To lint and test the Linux code from macOS, run clippy and tests in a Linux container with `libx11-dev libpipewire-0.3-dev libspa-0.2-dev pkg-config clang` installed.
+3. **Page (`renderer/`)** is TypeScript and Tailwind 4, built by `vite.magnifier.config.ts` into `tauri-plugin/magnifier/` with fixed file names. The plugin embeds those files with `include_bytes!`, so the built output is committed, and CI checks that it matches the source. `bridge.ts` is the page's only link to the plugin.
 
-3. **Renderer (`renderer/`)** — the magnifier UI. `main.ts` renders the circular pixel grid; `magnifier-preload.ts` is the IPC bridge. Styled with Tailwind 4 (via `@tailwindcss/vite`).
+## Testing
 
-Data flow: renderer input → IPC → `picker.ts` → JSON stdin → Rust binary → pixel data on stdout → `manager.ts` callback → IPC → renderer redraw.
-
-### Binary path resolution (`manager.ts`)
-
-- Dev, as a dependency: `node_modules/hue-hunter/rust-sampler/target/release/...` (release build expected — `postinstall` produces it)
-- Dev, in this repo: `rust-sampler/target/debug/...`
-- Production: `<app.resourcesPath>/hue-hunter-sampler` — consumer apps must bundle the binary via Forge `extraResource` (see README)
-
-### dev-app
-
-`dev-app/` is a minimal Electron Forge app for manually testing the full flow (`pnpm start`, wired up in `forge.config.ts`). It is not published. The library itself can't be exercised end-to-end by unit tests — real screen capture needs the dev-app or a consumer app.
+Unit tests cover the lens math, the scheme's routing and input parsing, cursor math, and frame decoding. `tauri-plugin/src/tests.rs` runs the pick lifecycle on Tauri's mock runtime with a fake sampler that the test steps one sample at a time, so races like a click during an in-flight frame happen on purpose. Under `cfg(test)` the magnifier uses a fixed size and skips the macOS window level, because the mock runtime has no monitors and no real NSWindow. CI's Linux job also runs `example/` under Xvfb and clicks the magnifier with xdotool. That checks a whole pick, from sampling to the click coming back.
 
 ## Releases
 
-Automated with [release-plan](https://github.com/embroider-build/release-plan/). Every merged PR must carry exactly one label: `breaking`, `enhancement`, `bug`, `documentation`, or `internal`. Merging the auto-generated "Prepare Release" PR publishes. See RELEASE.md.
+See `RELEASE.md`. A `v*` tag publishes both crates to crates.io.

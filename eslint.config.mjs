@@ -4,27 +4,9 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: [
-      'dist/',
-      '**/.vite/',
-      'out/',
-      'node_modules/',
-      'dev-app/dist/',
-      'rust-sampler/',
-    ],
+    ignores: ['node_modules/', 'target/', 'rust-sampler/', 'tauri-plugin/'],
   },
   eslint.configs.recommended,
   tseslint.configs.recommended,
-  prettier,
-  {
-    files: ['tests/fixtures/**/*.mjs'],
-    languageOptions: {
-      globals: {
-        process: 'readonly',
-        setTimeout: 'readonly',
-        setInterval: 'readonly',
-        clearInterval: 'readonly',
-      },
-    },
-  }
+  prettier
 );

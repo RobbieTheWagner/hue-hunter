@@ -1,6 +1,6 @@
 # compiled output
-/dist/
-/dev-app/dist/
+/target/
+/tauri-plugin/magnifier/
 
 # misc
 /coverage/

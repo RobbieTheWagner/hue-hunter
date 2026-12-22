@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+* tauri-plugin-hue-hunter 0.1.0 and hue-hunter-sampler 0.2.0
+
+#### :boom: Breaking Change
+* Hue Hunter is now a Tauri plugin, published to crates.io. The Electron `ColorPicker` npm package, its sampler binary and its JSON protocol are removed. 0.4.2 is the last npm release.
+
 ## Release (2026-11-24)
 
 * hue-hunter 0.4.2 (patch)

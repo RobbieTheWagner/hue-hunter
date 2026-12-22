@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - v*
+
+jobs:
+  # Separate jobs, so a failed plugin publish can be rerun on its own after
+  # the sampler is already on crates.io.
+  sampler:
+    name: Publish hue-hunter-sampler
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libpipewire-0.3-dev libspa-0.2-dev libclang-dev pkg-config
+      - run: cargo publish -p hue-hunter-sampler
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  plugin:
+    name: Publish tauri-plugin-hue-hunter
+    needs: sampler
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev libx11-dev libpipewire-0.3-dev libspa-0.2-dev \
+            libclang-dev
+      - run: cargo publish -p tauri-plugin-hue-hunter
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { centerGrid } from '../src/utils/pixel-grid-utils';
+import { centerGrid } from '../renderer/pixel-grid';
 
 const grid = (size: number) =>
   Array.from({ length: size }, (_, r) =>

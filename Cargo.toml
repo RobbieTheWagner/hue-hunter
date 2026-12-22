@@ -1,0 +1,9 @@
+[workspace]
+members = ["rust-sampler", "tauri-plugin", "example"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/RobbieTheWagner/hue-hunter"
+authors = ["Robbie Wagner"]

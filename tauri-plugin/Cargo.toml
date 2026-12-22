@@ -1,0 +1,30 @@
+[package]
+name = "tauri-plugin-hue-hunter"
+version = "0.1.0"
+description = "A magnifying screen color picker for Tauri apps"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version = "1.77"
+readme = "../README.md"
+include = ["src/**", "magnifier/**", "build.rs", "windows-test-manifest.xml", "Cargo.toml"]
+
+[features]
+default = ["wayland"]
+# Linux capture backends. Neither does anything on macOS or Windows.
+x11 = ["hue-hunter-sampler/x11"]
+wayland = ["hue-hunter-sampler/wayland"]
+
+[dependencies]
+hue-hunter-sampler = { path = "../rust-sampler", version = "0.2.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = "2"
+tauri-plugin-global-shortcut = "2"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
