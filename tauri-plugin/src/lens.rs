@@ -25,12 +25,6 @@ impl Lens {
         fit | 1
     }
 
-    /// The sampled grid keeps two extra squares per side, so a zoom has
-    /// pixels to show before the sampler catches up.
-    pub fn sampled_grid_size(self) -> usize {
-        self.grid_size() + 4
-    }
-
     pub fn zoom_diameter(&mut self, delta: i32) {
         let next = if delta > 0 {
             DIAMETERS.iter().find(|&&d| d > self.diameter)
@@ -66,11 +60,6 @@ mod tests {
         assert_eq!(lens(120, 40).grid_size(), 3);
         assert_eq!(lens(150, 20).grid_size(), 9);
         assert_eq!(lens(420, 10).grid_size(), 43);
-    }
-
-    #[test]
-    fn sampled_grid_adds_two_squares_per_side() {
-        assert_eq!(lens(180, 20).sampled_grid_size(), 13);
     }
 
     #[test]

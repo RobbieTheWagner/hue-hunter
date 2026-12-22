@@ -269,11 +269,11 @@ mod tests {
         assert_eq!(index.status(), StatusCode::OK);
         let html = String::from_utf8_lossy(index.body());
         assert!(
-            html.contains("./magnifier.js"),
+            html.contains(r#"src="magnifier.js""#),
             "index.html loads magnifier.js"
         );
         assert!(
-            html.contains("./magnifier.css"),
+            html.contains(r#"href="magnifier.css""#),
             "index.html loads magnifier.css"
         );
 

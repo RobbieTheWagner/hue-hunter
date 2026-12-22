@@ -7,25 +7,6 @@ on:
   pull_request: {}
 
 jobs:
-  magnifier:
-    name: Magnifier page
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: 'pnpm'
-      - run: pnpm install
-      - run: pnpm lint
-      - run: pnpm test
-      # The plugin embeds the built page, so it must match the source.
-      - name: Check the built page is committed
-        run: |
-          pnpm build
-          git diff --exit-code tauri-plugin/magnifier
-
   rust:
     name: Rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

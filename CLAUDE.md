@@ -6,15 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Hue Hunter is a magnifying screen color picker, shipped as the Tauri plugin `tauri-plugin-hue-hunter`. The `hue-hunter-sampler` crate reads screen pixels on each platform. The plugin runs a pick session, opens a full-screen transparent magnifier window, and streams sampled frames to it. Swach is its main user.
 
-The repository is a Cargo workspace (`rust-sampler`, `tauri-plugin`, `example`). It also has a pnpm project that only builds and tests the magnifier page. The toolchain is pinned in `rust-toolchain.toml`.
+The repository is a Cargo workspace (`rust-sampler`, `tauri-plugin`, `example`). There is no JS tooling. The toolchain is pinned in `rust-toolchain.toml`.
 
 ## Commands
 
 ```bash
-pnpm build              # Build renderer/ into tauri-plugin/magnifier/ (commit the output)
-pnpm lint               # eslint plus tsc
-pnpm test               # Vitest for the page's grid math (tests/*.test.ts)
-
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p hue-hunter-example   # Opens the picker and prints the picked color
@@ -29,10 +25,10 @@ On Linux, building needs `libx11-dev`, `pkg-config`, `libpipewire-0.3-dev`, `lib
 2. **Plugin (`tauri-plugin/src/`)**
    - `lib.rs` holds the `Builder`, the `HueHunterExt` trait, and the session. `pick` spawns one thread per pick. That thread alone registers and unregisters Escape, opens and destroys the window, and samples at 15 fps. The `Slot` stays `Active` until the thread has cleaned up, so the next pick can't start alongside it. Each pick's window has its own label (`hue-hunter-<n>`). Page input, Escape and window events carry that label and only ask the open pick to end, so ones left over from a finished pick are ignored. The magnifier opens only after the first sample succeeds, so the macOS Screen Recording prompt is not hidden behind it. Keep that ordering.
    - `magnifier.rs` opens the window, renders frames with `window.eval("window.__hueHunter?.frame(...)")`, and serves the `hue-hunter://` scheme. That scheme serves the embedded page and takes input as `/input/select`, `/input/cancel`, `/input/zoom-diameter/<n>` and `/input/zoom-density/<n>`. The plugin has no Tauri commands or permissions.
-   - `lens.rs` holds the zoom state and grid math.
+   - `lens.rs` holds the zoom state and grid math. Each frame samples exactly `grid_size()` squares, so the page draws what it is sent.
    - Escape is a global shortcut while the picker is open, when the app has registered `tauri-plugin-global-shortcut`. Its handler only records the cancel. On X11 it runs on global-hotkey's thread, and unregistering from there deadlocks.
 
-3. **Page (`renderer/`)** is TypeScript and Tailwind 4, built by `vite.magnifier.config.ts` into `tauri-plugin/magnifier/` with fixed file names. The plugin embeds those files with `include_bytes!`, so the built output is committed, and CI checks that it matches the source. `bridge.ts` is the page's only link to the plugin.
+3. **Page (`tauri-plugin/magnifier/`)** is hand-written HTML, CSS and JS with no build step. The plugin embeds the three files with `include_bytes!`. `magnifier.js` defines `window.__hueHunter.frame` and sends input with `fetch('input/...')`, its only links to the plugin.
 
 ## Testing
 

@@ -1,1 +1,107 @@
-function d(n){fetch(`input/${n}`,{method:"POST"})}function x(n){window.__hueHunter={frame:n}}function p(n,e){const t=Math.round(n/e);return t%2===0?t+1:t}function S(n,e){return n/e}function y(n,e){const t=Math.floor((n.length-e)/2);return Array.from({length:e},(i,s)=>Array.from({length:e},(c,l)=>n[s+t]?.[l+t]))}class u{magnifierContainer;magnifierCircle;pixelGrid;colorName;hexCode;currentDiameter=180;currentSquareSize=20;lastRenderedGridSize=9;lastDiameterZoomTime=0;DIAMETER_ZOOM_THROTTLE_MS=300;hasShownCircle=!1;pixels=[];shownHex=[];get currentGridSize(){return p(this.currentDiameter,this.currentSquareSize)}constructor(){const e=document.getElementById("magnifierContainer"),t=document.querySelector(".magnifier-circle"),i=document.getElementById("pixelGrid"),s=document.getElementById("colorName"),c=document.getElementById("hexCode");if(!e||!t||!i||!s||!c)throw new Error("Required DOM elements not found for MagnifierRenderer");this.magnifierContainer=e,this.magnifierCircle=t,this.pixelGrid=i,this.colorName=s,this.hexCode=c,this.initialize()}initialize(){this.createPixelGrid(9),this.setupEventListeners(),x((e,t)=>{this.updatePosition(e),this.updatePixelGrid(t)}),window.focus()}createPixelGrid(e){const t=e*e,i=Math.floor(t/2),s=this.pixelGrid.children.length,c=S(this.currentDiameter,e),l=this.pixelGrid;if(l.style.width=`${this.currentDiameter}px`,l.style.height=`${this.currentDiameter}px`,l.style.gridTemplateColumns=`repeat(${e}, ${c}px)`,l.style.gridTemplateRows=`repeat(${e}, ${c}px)`,s!==t){this.pixelGrid.innerHTML="";for(let r=0;r<t;r++){const o=document.createElement("div");o.className="pixel",o.id=`pixel-${r}`,r===i&&(o.className+=" center"),this.pixelGrid.appendChild(o)}this.pixels=Array.from(this.pixelGrid.children),this.shownHex=[]}else for(let r=0;r<t;r++){const o=this.pixelGrid.children[r];r===i?o.classList.contains("center")||o.classList.add("center"):o.classList.remove("center")}this.lastRenderedGridSize=e}updateMagnifierSize(e){const t=this.magnifierCircle;t.style.width=`${e}px`,t.style.height=`${e}px`,t.style.minWidth=`${e}px`,t.style.minHeight=`${e}px`,t.style.maxWidth=`${e}px`,t.style.maxHeight=`${e}px`}setupEventListeners(){document.addEventListener("click",()=>{d("select")}),document.addEventListener("keydown",e=>{e.key==="Escape"&&d("cancel")}),document.addEventListener("wheel",e=>{e.preventDefault();const t=e.deltaY>0?-1:1;if(e.altKey)d(`zoom-density/${t}`);else{const i=Date.now();if(i-this.lastDiameterZoomTime<this.DIAMETER_ZOOM_THROTTLE_MS)return;this.lastDiameterZoomTime=i,d(`zoom-diameter/${t}`)}},{passive:!1})}updatePosition(e){const i=e.x-100,s=e.y-100;this.magnifierContainer.style.transform=`translate(${i}px, ${s}px)`,this.hasShownCircle||(this.hasShownCircle=!0,this.magnifierCircle.classList.remove("opacity-0"))}updatePixelGrid(e){const t=e.centerColor;this.colorName.textContent=e.colorName?`${e.colorName}:`:"",this.colorName.hidden=!e.colorName,this.hexCode.textContent=t.hex.toUpperCase();const i=e.squareSize&&e.squareSize!==this.currentSquareSize,s=e.diameter&&e.diameter!==this.currentDiameter;i&&(this.currentSquareSize=e.squareSize),s&&(this.currentDiameter=e.diameter);const c=this.currentGridSize;c!==this.lastRenderedGridSize&&this.createPixelGrid(c),s&&this.updateMagnifierSize(this.currentDiameter);const r=this.lastRenderedGridSize;y(e.pixels,r).forEach((o,m)=>o.forEach((a,f)=>{const h=m*r+f;a&&this.shownHex[h]!==a.hex&&(this.shownHex[h]=a.hex,this.pixels[h].style.backgroundColor=a.hex)}))}}document.readyState==="loading"?document.addEventListener("DOMContentLoaded",()=>new u):new u;
+'use strict';
+
+// The plugin serves this page and calls window.__hueHunter.frame with every
+// sampled frame. The page reports input by requesting paths the plugin reads.
+
+const DIAMETER_ZOOM_THROTTLE_MS = 300;
+
+const magnifier = document.getElementById('magnifier');
+const circle = document.getElementById('circle');
+const grid = document.getElementById('grid');
+const colorName = document.getElementById('color-name');
+const hexCode = document.getElementById('hex-code');
+
+let diameter = 0;
+let gridSize = 0;
+let pixels = [];
+let shownHex = [];
+let lastDiameterZoom = 0;
+
+function send(input) {
+  void fetch(`input/${input}`, { method: 'POST' });
+}
+
+/** Sizes the circle and its grid, rebuilding the squares when their count changes. */
+function layout(nextDiameter, nextGridSize) {
+  if (nextDiameter === diameter && nextGridSize === gridSize) {
+    return;
+  }
+  if (nextDiameter !== diameter) {
+    circle.style.width = `${nextDiameter}px`;
+    circle.style.height = `${nextDiameter}px`;
+  }
+
+  const square = nextDiameter / nextGridSize;
+  grid.style.width = `${nextDiameter}px`;
+  grid.style.height = `${nextDiameter}px`;
+  grid.style.gridTemplateColumns = `repeat(${nextGridSize}, ${square}px)`;
+  grid.style.gridTemplateRows = `repeat(${nextGridSize}, ${square}px)`;
+
+  if (nextGridSize !== gridSize) {
+    const count = nextGridSize * nextGridSize;
+    pixels = Array.from({ length: count }, (_, index) => {
+      const pixel = document.createElement('div');
+      pixel.className = index === Math.floor(count / 2) ? 'pixel center' : 'pixel';
+      return pixel;
+    });
+    grid.replaceChildren(...pixels);
+    shownHex = [];
+  }
+
+  diameter = nextDiameter;
+  gridSize = nextGridSize;
+}
+
+/**
+ * `position` is the cursor in CSS pixels. `frame.pixels` is `gridSize` rows
+ * of `gridSize` colors centered on it.
+ */
+function frame(position, frame) {
+  magnifier.style.transform = `translate(${position.x - 100}px, ${position.y - 100}px)`;
+  circle.classList.remove('hidden');
+
+  colorName.textContent = frame.colorName ? `${frame.colorName}:` : '';
+  colorName.hidden = !frame.colorName;
+  hexCode.textContent = frame.centerColor.hex;
+
+  layout(frame.diameter, frame.gridSize);
+  frame.pixels.flat().forEach((color, index) => {
+    if (pixels[index] && shownHex[index] !== color.hex) {
+      shownHex[index] = color.hex;
+      pixels[index].style.backgroundColor = color.hex;
+    }
+  });
+}
+
+window.__hueHunter = { frame };
+
+document.addEventListener('click', () => send('select'));
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    send('cancel');
+  }
+});
+
+document.addEventListener(
+  'wheel',
+  (event) => {
+    event.preventDefault();
+    const delta = event.deltaY > 0 ? -1 : 1;
+
+    if (event.altKey) {
+      send(`zoom-density/${delta}`);
+      return;
+    }
+    const now = Date.now();
+    if (now - lastDiameterZoom < DIAMETER_ZOOM_THROTTLE_MS) {
+      return;
+    }
+    lastDiameterZoom = now;
+    send(`zoom-diameter/${delta}`);
+  },
+  { passive: false }
+);
+
+layout(180, 9);
+window.focus();
