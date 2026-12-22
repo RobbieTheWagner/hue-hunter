@@ -8,7 +8,7 @@ repository.workspace = true
 authors.workspace = true
 rust-version = "1.77"
 readme = "../README.md"
-include = ["src/**", "magnifier/**", "Cargo.toml"]
+include = ["src/**", "magnifier/**", "build.rs", "windows-test-manifest.xml", "Cargo.toml"]
 
 [features]
 default = ["wayland"]
