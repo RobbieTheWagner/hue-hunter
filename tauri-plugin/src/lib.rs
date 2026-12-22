@@ -136,6 +136,7 @@ struct Session {
     /// window events name it, so ones a finished pick left behind are ignored.
     label: String,
     lens: Lens,
+    picked: Option<String>,
     end: Option<End>,
 }
 
@@ -163,16 +164,20 @@ impl<R: Runtime> HueHunter<R> {
         *slot = Slot::Active(Session {
             label: label.clone(),
             lens: Lens::default(),
+            picked: None,
             end: None,
         });
         drop(slot);
 
         let app = self.app.clone();
         std::thread::spawn(move || {
-            let (picked, end) = app.hue_hunter().run(&label);
-            *app.hue_hunter().slot.lock().unwrap() = Slot::Idle;
+            let end = app.hue_hunter().run(&label);
+            let Slot::Active(session) = std::mem::take(&mut *app.hue_hunter().slot.lock().unwrap())
+            else {
+                unreachable!("only a pick's own thread frees its slot");
+            };
             done(match end {
-                End::Select => Ok(picked),
+                End::Select => Ok(session.picked),
                 End::Cancel => Ok(None),
                 End::Fail(error) => Err(error),
             });
@@ -192,13 +197,11 @@ impl<R: Runtime> HueHunter<R> {
     }
 
     /// Runs on the pick's own thread, the only one that opens or closes its
-    /// window and Escape shortcut. Returns the last color sampled and how the
-    /// pick ended.
-    fn run(&self, label: &str) -> (Option<String>, End) {
+    /// window and Escape shortcut. Returns how the pick ended.
+    fn run(&self, label: &str) -> End {
         let escape = self.listen_for_escape(label);
         let mut magnifier = None;
-        let mut picked = None;
-        let end = self.sample(label, &mut magnifier, &mut picked);
+        let end = self.sample(label, &mut magnifier);
 
         if escape {
             if let Some(shortcuts) = self.app.try_state::<GlobalShortcut<R>>() {
@@ -208,32 +211,37 @@ impl<R: Runtime> HueHunter<R> {
         if let Some(window) = magnifier {
             let _ = window.destroy();
         }
-        (picked, end)
+        end
     }
 
-    fn sample(
-        &self,
-        label: &str,
-        magnifier: &mut Option<WebviewWindow<R>>,
-        picked: &mut Option<String>,
-    ) -> End {
+    /// The pick thread's own session, which stays in the slot until it returns.
+    fn own<T>(&self, change: impl FnOnce(&mut Session) -> T) -> T {
+        let mut slot = self.slot.lock().unwrap();
+        let Slot::Active(session) = &mut *slot else {
+            unreachable!("a pick's slot stays active until its thread returns");
+        };
+        change(session)
+    }
+
+    /// A failure, unless the user already ended the pick, such as cancelling
+    /// while the screen recording prompt was open.
+    fn fail(&self, error: Error) -> End {
+        self.own(|session| session.end.take())
+            .unwrap_or(End::Fail(error))
+    }
+
+    fn sample(&self, label: &str, magnifier: &mut Option<WebviewWindow<R>>) -> End {
         let mut sampler = match create_sampler() {
             Ok(sampler) => sampler,
-            Err(error) => return End::Fail(Error::Sampler(error)),
+            Err(error) => return self.fail(Error::Sampler(error)),
         };
         let mut cursor = Point { x: 0, y: 0 };
 
         loop {
             let started = Instant::now();
-            let lens = {
-                let mut slot = self.slot.lock().unwrap();
-                let Slot::Active(session) = &mut *slot else {
-                    unreachable!("a pick's slot stays active until its thread returns");
-                };
-                if let Some(end) = session.end.take() {
-                    return end;
-                }
-                session.lens
+            let lens = match self.own(|session| session.end.take().ok_or(session.lens)) {
+                Ok(end) => return end,
+                Err(lens) => lens,
             };
 
             if let Ok(position) = sampler.get_cursor_position() {
@@ -244,7 +252,18 @@ impl<R: Runtime> HueHunter<R> {
                 Ok(grid) => {
                     let half = grid.len() / 2;
                     let center = grid[half][half];
-                    *picked = Some(center.hex_string());
+                    // Under the lock that records Select, so a frame sampled
+                    // after the click can't replace the color it picked.
+                    let ended = self.own(|session| {
+                        let end = session.end.take();
+                        if end.is_none() {
+                            session.picked = Some(center.hex_string());
+                        }
+                        end
+                    });
+                    if let Some(end) = ended {
+                        return end;
+                    }
 
                     if magnifier.is_none() {
                         match magnifier::open(&self.app, label) {
@@ -257,7 +276,7 @@ impl<R: Runtime> HueHunter<R> {
                                 });
                                 *magnifier = Some(window);
                             }
-                            Err(error) => return End::Fail(Error::Window(error)),
+                            Err(error) => return self.fail(Error::Window(error)),
                         }
                     }
 
@@ -266,7 +285,7 @@ impl<R: Runtime> HueHunter<R> {
                         magnifier::render(window, cursor, lens, &grid, center, name.as_deref());
                     }
                 }
-                Err(error) if magnifier.is_none() => return End::Fail(Error::Sampler(error)),
+                Err(error) if magnifier.is_none() => return self.fail(Error::Sampler(error)),
                 Err(error) => eprintln!("[hue-hunter] could not sample the screen: {error}"),
             }
 
