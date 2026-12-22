@@ -271,7 +271,7 @@ impl<R: Runtime> HueHunter<R> {
                 cursor = position;
             }
 
-            match sampler.sample_grid(cursor.x, cursor.y, lens.sampled_grid_size()) {
+            match sampler.sample_grid(cursor.x, cursor.y, lens.grid_size()) {
                 Ok(grid) => {
                     let half = grid.len() / 2;
                     let center = grid[half][half];

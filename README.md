@@ -100,21 +100,12 @@ On Linux, both backends capture one still frame per pick, because Linux can't le
 hue-hunter/
 ├── rust-sampler/   The hue-hunter-sampler crate, which reads the screen on each platform
 ├── tauri-plugin/   The tauri-plugin-hue-hunter crate
-│   └── magnifier/  The built magnifier page, which the plugin embeds
-├── renderer/       The magnifier page's source (TypeScript and Tailwind)
+│   └── magnifier/  The magnifier page (plain HTML, CSS and JS), which the plugin embeds
 └── example/        A Tauri app that opens the picker and prints the color you click
 ```
 
 ```bash
-pnpm install
-pnpm build           # Builds the magnifier page into tauri-plugin/magnifier/
 cargo run -p hue-hunter-example
-```
-
-Commit the built page with any change to `renderer/`. CI fails when it is out of date.
-
-```bash
-pnpm lint && pnpm test                 # The magnifier page
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
