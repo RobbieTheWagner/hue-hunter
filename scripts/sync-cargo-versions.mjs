@@ -35,7 +35,10 @@ for (const crate of crates) {
   const before = readFileSync(crate.manifest, 'utf8');
   let after = replaceOnce(
     before,
-    new RegExp(`^(\\[package\\]\\nname = "${escape(crate.name)}"\\nversion = ")[^"]*(")`, 'm'),
+    new RegExp(
+      `^(\\[package\\]\\r?\\nname = "${escape(crate.name)}"\\r?\\nversion = ")[^"]*(")`,
+      'm',
+    ),
     crate.version,
     `the package version in ${crate.manifest}`,
   );
@@ -57,13 +60,23 @@ for (const crate of crates) {
 }
 
 if (check) {
+  const lock = readFileSync('Cargo.lock', 'utf8');
+  for (const crate of crates) {
+    const locked = new RegExp(
+      `^\\[\\[package\\]\\]\\r?\\nname = "${escape(crate.name)}"\\r?\\nversion = "${escape(crate.version)}"`,
+      'm',
+    );
+    if (!locked.test(lock)) {
+      mismatches.push(`Cargo.lock (${crate.name})`);
+    }
+  }
   if (mismatches.length > 0) {
     console.error(
       `Out of sync with package.json: ${mismatches.join(', ')}. Run \`node scripts/sync-cargo-versions.mjs\`.`,
     );
     process.exit(1);
   }
-  console.log('Cargo.toml versions match package.json.');
+  console.log('Cargo.toml and Cargo.lock versions match package.json.');
 } else {
   execFileSync('cargo', ['update', '--workspace'], { stdio: 'inherit' });
   for (const crate of crates) {

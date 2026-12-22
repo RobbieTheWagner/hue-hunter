@@ -8,17 +8,17 @@ Every PR needs one of these labels:
 
 | Label | Change | Bump |
 | --- | --- | --- |
-| `breaking` | Breaking change | 0.x: minor. 1.x and later: major |
-| `enhancement` | New feature | 0.x: patch. 1.x and later: minor |
+| `breaking` | Breaking change | minor (major once 1.0) |
+| `enhancement` | New feature | patch (minor once 1.0) |
 | `bug` | Bug fix | patch |
 | `documentation`, `internal` | Docs, CI, refactors | patch |
 
-A PR changes only the crates whose directories it touches. A release of `hue-hunter-sampler` also bumps `tauri-plugin-hue-hunter`, which depends on it. The 0.x bumps follow Cargo's semver rules and are set by `semverIncrementAs` in each crate's `package.json`.
+A PR changes only the crates whose directories it touches. A release of `hue-hunter-sampler` also bumps `tauri-plugin-hue-hunter`, which depends on it. Below 1.0, Cargo treats a minor bump as breaking, so `semverIncrementAs` in each crate's `package.json` shifts each bump down one place. release-plan applies it regardless of the version, so remove it from a crate's `package.json` in the release that takes that crate to 1.0.
 
 ## Releasing
 
 1. Merging a labeled PR to `main` opens or updates a **Prepare Release** PR. It bumps the versions, updates `CHANGELOG.md`, and copies the new versions into `Cargo.toml` and `Cargo.lock`.
-2. Merge the Prepare Release PR. `.github/workflows/publish.yml` publishes the sampler, then the plugin, to crates.io. Then it tags each crate (for example `v0.2.0-hue-hunter-sampler`) and creates its GitHub release.
+2. Merge the Prepare Release PR. `.github/workflows/publish.yml` publishes the sampler, then the plugin, to crates.io. Then it tags each released crate (for example `v0.2.0-hue-hunter-sampler`) and creates one GitHub release with the whole changelog entry, named after one of those tags.
 
 Publishing needs a `CARGO_REGISTRY_TOKEN` repository secret with publish rights to both crates. A version already on crates.io is skipped, so a failed run can be rerun.
 
