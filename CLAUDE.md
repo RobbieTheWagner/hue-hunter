@@ -36,7 +36,7 @@ On Linux, building needs `libx11-dev`, `pkg-config`, `libpipewire-0.3-dev`, `lib
 
 ## Testing
 
-Unit tests cover the lens math, the scheme's routing and input parsing, cursor math, and frame decoding. CI's Linux job also runs `example/` under Xvfb and clicks the magnifier with xdotool. That checks a whole pick, from sampling to the click coming back.
+Unit tests cover the lens math, the scheme's routing and input parsing, cursor math, and frame decoding. `tauri-plugin/src/tests.rs` runs the pick lifecycle on Tauri's mock runtime with a fake sampler that the test steps one sample at a time, so races like a click during an in-flight frame happen on purpose. Under `cfg(test)` the magnifier uses a fixed size and skips the macOS window level, because the mock runtime has no monitors and no real NSWindow. CI's Linux job also runs `example/` under Xvfb and clicks the magnifier with xdotool. That checks a whole pick, from sampling to the click coming back.
 
 ## Releases
 

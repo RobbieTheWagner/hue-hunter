@@ -82,16 +82,35 @@ fn page_url() -> tauri::Url {
     url.parse().expect("the magnifier URL is valid")
 }
 
-/// Opens the full-screen magnifier over the monitor under the cursor.
-pub fn open<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<WebviewWindow<R>> {
+/// The monitor under the cursor.
+#[cfg(not(test))]
+fn bounds<R: Runtime>(
+    app: &AppHandle<R>,
+) -> tauri::Result<(LogicalPosition<f64>, LogicalSize<f64>)> {
     let cursor = app.cursor_position()?;
     let monitor = app
         .monitor_from_point(cursor.x, cursor.y)?
         .or(app.primary_monitor()?)
         .ok_or(tauri::Error::WindowNotFound)?;
     let scale = monitor.scale_factor();
-    let position: LogicalPosition<f64> = monitor.position().to_logical(scale);
-    let size: LogicalSize<f64> = monitor.size().to_logical(scale);
+    Ok((
+        monitor.position().to_logical(scale),
+        monitor.size().to_logical(scale),
+    ))
+}
+
+/// Tauri's mock runtime panics when asked for monitors.
+#[cfg(test)]
+fn bounds<R: Runtime>(_: &AppHandle<R>) -> tauri::Result<(LogicalPosition<f64>, LogicalSize<f64>)> {
+    Ok((
+        LogicalPosition::new(0.0, 0.0),
+        LogicalSize::new(800.0, 600.0),
+    ))
+}
+
+/// Opens the full-screen magnifier over the monitor under the cursor.
+pub fn open<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<WebviewWindow<R>> {
+    let (position, size) = bounds(app)?;
 
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::CustomProtocol(page_url()))
         .title("Color Picker")
@@ -107,7 +126,8 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<Webvie
         .visible_on_all_workspaces(true)
         .focused(true)
         .build()?;
-    #[cfg(target_os = "macos")]
+    // The mock runtime's NSWindow is not a real object.
+    #[cfg(all(target_os = "macos", not(test)))]
     cover_menu_bar(&window);
 
     Ok(window)
@@ -115,7 +135,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<Webvie
 
 /// Raises the magnifier over the menu bar and the Dock, which `always_on_top`
 /// stays under, so every pixel on screen can be picked.
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", not(test)))]
 fn cover_menu_bar<R: Runtime>(window: &WebviewWindow<R>) {
     /// NSScreenSaverWindowLevel.
     const SCREEN_SAVER_LEVEL: isize = 1000;

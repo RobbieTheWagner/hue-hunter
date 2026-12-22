@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use hue_hunter_sampler::sampler::create_sampler;
-use hue_hunter_sampler::types::Point;
+use hue_hunter_sampler::types::{PixelSampler, Point};
 use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tauri_plugin_global_shortcut::{GlobalShortcut, ShortcutState};
@@ -31,6 +31,8 @@ pub use hue_hunter_sampler::types::Color;
 
 mod lens;
 mod magnifier;
+#[cfg(test)]
+mod tests;
 
 use lens::Lens;
 use magnifier::Input;
@@ -42,6 +44,7 @@ const ESCAPE: &str = "Escape";
 pub type Picked = Result<Option<String>, Error>;
 
 type ColorName = dyn Fn(Color) -> String + Send + Sync;
+type OpenSampler = dyn Fn() -> Result<Box<dyn PixelSampler>, String> + Send + Sync;
 
 #[derive(Debug)]
 pub enum Error {
@@ -65,6 +68,7 @@ impl std::error::Error for Error {}
 #[derive(Default)]
 pub struct Builder {
     color_name: Option<Arc<ColorName>>,
+    sampler: Option<Arc<OpenSampler>>,
 }
 
 impl Builder {
@@ -76,6 +80,16 @@ impl Builder {
     /// the label shows only the hex code.
     pub fn color_name(mut self, name: impl Fn(Color) -> String + Send + Sync + 'static) -> Self {
         self.color_name = Some(Arc::new(name));
+        self
+    }
+
+    /// Samples a fake screen instead of the real one.
+    #[cfg(test)]
+    fn sampler(
+        mut self,
+        open: impl Fn() -> Result<Box<dyn PixelSampler>, String> + Send + Sync + 'static,
+    ) -> Self {
+        self.sampler = Some(Arc::new(open));
         self
     }
 
@@ -92,6 +106,7 @@ impl Builder {
                 app.manage(HueHunter {
                     app: app.clone(),
                     color_name: self.color_name,
+                    open_sampler: self.sampler.unwrap_or_else(|| Arc::new(create_sampler)),
                     slot: Mutex::new(Slot::Idle),
                     picks: AtomicU64::new(0),
                 });
@@ -118,6 +133,7 @@ impl<R: Runtime, T: Manager<R>> HueHunterExt<R> for T {
 pub struct HueHunter<R: Runtime> {
     app: AppHandle<R>,
     color_name: Option<Arc<ColorName>>,
+    open_sampler: Arc<OpenSampler>,
     slot: Mutex<Slot>,
     picks: AtomicU64,
 }
@@ -231,7 +247,7 @@ impl<R: Runtime> HueHunter<R> {
     }
 
     fn sample(&self, label: &str, magnifier: &mut Option<WebviewWindow<R>>) -> End {
-        let mut sampler = match create_sampler() {
+        let mut sampler = match (self.open_sampler)() {
             Ok(sampler) => sampler,
             Err(error) => return self.fail(Error::Sampler(error)),
         };
