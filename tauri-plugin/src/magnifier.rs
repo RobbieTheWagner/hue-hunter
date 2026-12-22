@@ -10,7 +10,6 @@ use tauri::{
 
 use crate::lens::Lens;
 
-pub const LABEL: &str = "hue-hunter";
 pub const SCHEME: &str = "hue-hunter";
 
 const INDEX: &[u8] = include_bytes!("../magnifier/index.html");
@@ -84,7 +83,7 @@ fn page_url() -> tauri::Url {
 }
 
 /// Opens the full-screen magnifier over the monitor under the cursor.
-pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
+pub fn open<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<WebviewWindow<R>> {
     let cursor = app.cursor_position()?;
     let monitor = app
         .monitor_from_point(cursor.x, cursor.y)?
@@ -94,7 +93,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
     let position: LogicalPosition<f64> = monitor.position().to_logical(scale);
     let size: LogicalSize<f64> = monitor.size().to_logical(scale);
 
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::CustomProtocol(page_url()))
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::CustomProtocol(page_url()))
         .title("Color Picker")
         .position(position.x, position.y)
         .inner_size(size.width, size.height)

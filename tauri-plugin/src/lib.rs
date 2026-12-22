@@ -17,14 +17,14 @@
 //! ```
 
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use hue_hunter_sampler::sampler::create_sampler;
 use hue_hunter_sampler::types::Point;
 use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tauri_plugin_global_shortcut::{GlobalShortcut, ShortcutState};
 
 pub use hue_hunter_sampler::types::Color;
@@ -83,13 +83,17 @@ impl Builder {
         PluginBuilder::new("hue-hunter")
             .register_uri_scheme_protocol(magnifier::SCHEME, |ctx, request| {
                 let app = ctx.app_handle().clone();
-                magnifier::serve(&request, move |input| app.hue_hunter().handle(input))
+                let label = ctx.webview_label().to_owned();
+                magnifier::serve(&request, move |input| {
+                    app.hue_hunter().handle(&label, input)
+                })
             })
             .setup(move |app, _api| {
                 app.manage(HueHunter {
                     app: app.clone(),
                     color_name: self.color_name,
                     slot: Mutex::new(Slot::Idle),
+                    picks: AtomicU64::new(0),
                 });
                 Ok(())
             })
@@ -115,26 +119,24 @@ pub struct HueHunter<R: Runtime> {
     app: AppHandle<R>,
     color_name: Option<Arc<ColorName>>,
     slot: Mutex<Slot>,
+    picks: AtomicU64,
 }
 
+/// A pick stays `Active` until its thread has released Escape and destroyed
+/// its window, so the next pick never shares them with it.
 #[derive(Default)]
 enum Slot {
     #[default]
     Idle,
     Active(Session),
-    /// The session is cleaning up its shortcut and window. A new one waits,
-    /// or that cleanup would remove the new session's.
-    Ending,
 }
 
 struct Session {
-    stop: Arc<AtomicBool>,
-    lens: Arc<Mutex<Lens>>,
-    picked: Arc<Mutex<Option<String>>>,
-    /// Whether this session registered Escape, so cleanup leaves an app's
-    /// own Escape shortcut alone.
-    escape: Arc<AtomicBool>,
-    done: Box<dyn FnOnce(Picked) + Send>,
+    /// The magnifier window's label, unique to this pick. Input, Escape and
+    /// window events name it, so ones a finished pick left behind are ignored.
+    label: String,
+    lens: Lens,
+    end: Option<End>,
 }
 
 enum End {
@@ -156,79 +158,161 @@ impl<R: Runtime> HueHunter<R> {
             return false;
         }
 
-        let stop = Arc::new(AtomicBool::new(false));
-        let lens = Arc::new(Mutex::new(Lens::default()));
-        let picked = Arc::new(Mutex::new(None));
-        let escape = Arc::new(AtomicBool::new(false));
+        let id = self.picks.fetch_add(1, Ordering::Relaxed);
+        let label = format!("{}-{id}", magnifier::SCHEME);
         *slot = Slot::Active(Session {
-            stop: stop.clone(),
-            lens: lens.clone(),
-            picked: picked.clone(),
-            escape: escape.clone(),
-            done: Box::new(done),
+            label: label.clone(),
+            lens: Lens::default(),
+            end: None,
         });
         drop(slot);
 
-        if self.listen_for_escape(&stop) {
-            escape.store(true, Ordering::SeqCst);
-            // `end` sets `stop` before it releases Escape, so a session that
-            // ended while Escape was registering still releases it here.
-            if stop.load(Ordering::SeqCst) {
-                self.release_escape(&escape);
-            }
-        }
-
         let app = self.app.clone();
-        let color_name = self.color_name.clone();
-        std::thread::spawn(move || sample(&app, stop, &lens, &picked, color_name.as_deref()));
+        std::thread::spawn(move || {
+            let (picked, end) = app.hue_hunter().run(&label);
+            *app.hue_hunter().slot.lock().unwrap() = Slot::Idle;
+            done(match end {
+                End::Select => Ok(picked),
+                End::Cancel => Ok(None),
+                End::Fail(error) => Err(error),
+            });
+        });
         true
     }
 
     /// Closes the magnifier without a color.
     pub fn cancel(&self) {
-        self.end(End::Cancel, |_| true);
+        if let Slot::Active(session) = &mut *self.slot.lock().unwrap() {
+            session.end.get_or_insert(End::Cancel);
+        }
     }
 
     pub fn is_picking(&self) -> bool {
         !matches!(*self.slot.lock().unwrap(), Slot::Idle)
     }
 
-    fn handle(&self, input: Input) {
-        let (stop, lens) = match &*self.slot.lock().unwrap() {
-            Slot::Active(session) => (session.stop.clone(), session.lens.clone()),
-            _ => return,
-        };
+    /// Runs on the pick's own thread, the only one that opens or closes its
+    /// window and Escape shortcut. Returns the last color sampled and how the
+    /// pick ended.
+    fn run(&self, label: &str) -> (Option<String>, End) {
+        let escape = self.listen_for_escape(label);
+        let mut magnifier = None;
+        let mut picked = None;
+        let end = self.sample(label, &mut magnifier, &mut picked);
 
-        match input {
-            // Off the page's request, which must not destroy its own webview.
-            Input::Select | Input::Cancel => {
-                let app = self.app.clone();
-                let end = if input == Input::Select {
-                    End::Select
-                } else {
-                    End::Cancel
-                };
-                std::thread::spawn(move || app.hue_hunter().end_session(&stop, end));
+        if escape {
+            if let Some(shortcuts) = self.app.try_state::<GlobalShortcut<R>>() {
+                let _ = shortcuts.unregister(ESCAPE);
             }
-            Input::ZoomDiameter(delta) => lens.lock().unwrap().zoom_diameter(delta),
-            Input::ZoomDensity(delta) => lens.lock().unwrap().zoom_density(delta),
+        }
+        if let Some(window) = magnifier {
+            let _ = window.destroy();
+        }
+        (picked, end)
+    }
+
+    fn sample(
+        &self,
+        label: &str,
+        magnifier: &mut Option<WebviewWindow<R>>,
+        picked: &mut Option<String>,
+    ) -> End {
+        let mut sampler = match create_sampler() {
+            Ok(sampler) => sampler,
+            Err(error) => return End::Fail(Error::Sampler(error)),
+        };
+        let mut cursor = Point { x: 0, y: 0 };
+
+        loop {
+            let started = Instant::now();
+            let lens = {
+                let mut slot = self.slot.lock().unwrap();
+                let Slot::Active(session) = &mut *slot else {
+                    unreachable!("a pick's slot stays active until its thread returns");
+                };
+                if let Some(end) = session.end.take() {
+                    return end;
+                }
+                session.lens
+            };
+
+            if let Ok(position) = sampler.get_cursor_position() {
+                cursor = position;
+            }
+
+            match sampler.sample_grid(cursor.x, cursor.y, lens.sampled_grid_size()) {
+                Ok(grid) => {
+                    let half = grid.len() / 2;
+                    let center = grid[half][half];
+                    *picked = Some(center.hex_string());
+
+                    if magnifier.is_none() {
+                        match magnifier::open(&self.app, label) {
+                            Ok(window) => {
+                                let (app, label) = (self.app.clone(), label.to_owned());
+                                window.on_window_event(move |event| {
+                                    if let tauri::WindowEvent::CloseRequested { .. } = event {
+                                        app.hue_hunter().request_end(&label, End::Cancel);
+                                    }
+                                });
+                                *magnifier = Some(window);
+                            }
+                            Err(error) => return End::Fail(Error::Window(error)),
+                        }
+                    }
+
+                    if let Some(window) = magnifier {
+                        let name = self.color_name.as_ref().map(|name| name(center));
+                        magnifier::render(window, cursor, lens, &grid, center, name.as_deref());
+                    }
+                }
+                Err(error) if magnifier.is_none() => return End::Fail(Error::Sampler(error)),
+                Err(error) => eprintln!("[hue-hunter] could not sample the screen: {error}"),
+            }
+
+            if let Some(remaining) = FRAME.checked_sub(started.elapsed()) {
+                std::thread::sleep(remaining);
+            }
+        }
+    }
+
+    /// Applies `change` to the pick whose window is `label`, if it is still
+    /// the open one.
+    fn update(&self, label: &str, change: impl FnOnce(&mut Session)) {
+        if let Slot::Active(session) = &mut *self.slot.lock().unwrap() {
+            if session.label == label {
+                change(session);
+            }
+        }
+    }
+
+    fn request_end(&self, label: &str, end: End) {
+        self.update(label, |session| {
+            session.end.get_or_insert(end);
+        });
+    }
+
+    fn handle(&self, label: &str, input: Input) {
+        match input {
+            Input::Select => self.request_end(label, End::Select),
+            Input::Cancel => self.request_end(label, End::Cancel),
+            Input::ZoomDiameter(delta) => self.update(label, |s| s.lens.zoom_diameter(delta)),
+            Input::ZoomDensity(delta) => self.update(label, |s| s.lens.zoom_density(delta)),
         }
     }
 
     /// The magnifier can't always take keyboard focus, so Escape is a global
     /// shortcut while it is open, when the app has the global shortcut plugin.
-    /// Returns whether Escape was registered.
-    fn listen_for_escape(&self, stop: &Arc<AtomicBool>) -> bool {
+    /// Returns whether this pick registered Escape, so it leaves an app's own
+    /// Escape shortcut alone.
+    fn listen_for_escape(&self, label: &str) -> bool {
         let Some(shortcuts) = self.app.try_state::<GlobalShortcut<R>>() else {
             return false;
         };
-        let stop = stop.clone();
+        let label = label.to_owned();
         let listening = shortcuts.on_shortcut(ESCAPE, move |app, _, event| {
             if event.state() == ShortcutState::Pressed {
-                // On X11 this runs on global-hotkey's thread, and unregistering
-                // the shortcut from it deadlocks against the main thread.
-                let (app, stop) = (app.clone(), stop.clone());
-                std::thread::spawn(move || app.hue_hunter().end_session(&stop, End::Cancel));
+                app.hue_hunter().request_end(&label, End::Cancel);
             }
         });
         match listening {
@@ -237,130 +321,6 @@ impl<R: Runtime> HueHunter<R> {
                 eprintln!("[hue-hunter] could not listen for Escape: {error}");
                 false
             }
-        }
-    }
-
-    /// Unregisters Escape once, whichever of `pick` and `end` gets here first.
-    fn release_escape(&self, escape: &AtomicBool) {
-        if escape.swap(false, Ordering::SeqCst) {
-            if let Some(shortcuts) = self.app.try_state::<GlobalShortcut<R>>() {
-                let _ = shortcuts.unregister(ESCAPE);
-            }
-        }
-    }
-
-    /// Ends the session only if it is still the one `stop` belongs to. Input,
-    /// Escape and the sampler thread can all outlive their session, and must
-    /// not end the next one.
-    fn end_session(&self, stop: &Arc<AtomicBool>, end: End) {
-        self.end(end, |session| Arc::ptr_eq(&session.stop, stop));
-    }
-
-    fn end(&self, end: End, owns: impl FnOnce(&Session) -> bool) {
-        let session = {
-            let mut slot = self.slot.lock().unwrap();
-            match std::mem::replace(&mut *slot, Slot::Ending) {
-                Slot::Active(session) if owns(&session) => session,
-                other => {
-                    *slot = other;
-                    return;
-                }
-            }
-        };
-
-        session.stop.store(true, Ordering::SeqCst);
-        self.release_escape(&session.escape);
-        if let Some(window) = self.app.get_webview_window(magnifier::LABEL) {
-            let _ = window.destroy();
-        }
-        *self.slot.lock().unwrap() = Slot::Idle;
-
-        let picked = match end {
-            End::Select => Ok(session.picked.lock().unwrap().take()),
-            End::Cancel => Ok(None),
-            End::Fail(error) => Err(error),
-        };
-        (session.done)(picked);
-    }
-}
-
-fn sample<R: Runtime>(
-    app: &AppHandle<R>,
-    stop: Arc<AtomicBool>,
-    lens: &Mutex<Lens>,
-    picked: &Mutex<Option<String>>,
-    color_name: Option<&ColorName>,
-) {
-    let mut sampler = match create_sampler() {
-        Ok(sampler) => sampler,
-        Err(error) => {
-            return app
-                .hue_hunter()
-                .end_session(&stop, End::Fail(Error::Sampler(error)))
-        }
-    };
-
-    let mut cursor = Point { x: 0, y: 0 };
-    // This session's own window, so a stopped sampler can't draw in the next one's.
-    let mut magnifier = None;
-
-    while !stop.load(Ordering::SeqCst) {
-        let started = Instant::now();
-        let current = *lens.lock().unwrap();
-
-        if let Ok(position) = sampler.get_cursor_position() {
-            cursor = position;
-        }
-
-        match sampler.sample_grid(cursor.x, cursor.y, current.sampled_grid_size()) {
-            Ok(grid) => {
-                let half = grid.len() / 2;
-                let center = grid[half][half];
-                *picked.lock().unwrap() = Some(center.hex_string());
-
-                if magnifier.is_none() {
-                    if stop.load(Ordering::SeqCst) {
-                        return;
-                    }
-                    let window = match magnifier::open(app) {
-                        Ok(window) => window,
-                        Err(error) => {
-                            return app
-                                .hue_hunter()
-                                .end_session(&stop, End::Fail(Error::Window(error)));
-                        }
-                    };
-                    let (handle, owner) = (app.clone(), stop.clone());
-                    window.on_window_event(move |event| {
-                        if let tauri::WindowEvent::CloseRequested { .. } = event {
-                            handle.hue_hunter().end_session(&owner, End::Cancel);
-                        }
-                    });
-                    // `end` sets `stop` before it looks for the window, so if
-                    // the session ended while the window opened, one of the two
-                    // sides sees the other and the window is closed.
-                    if stop.load(Ordering::SeqCst) {
-                        let _ = window.destroy();
-                        return;
-                    }
-                    magnifier = Some(window);
-                }
-
-                if let Some(window) = &magnifier {
-                    let name = color_name.map(|name| name(center));
-                    magnifier::render(window, cursor, current, &grid, center, name.as_deref());
-                }
-            }
-            Err(error) if magnifier.is_none() => {
-                return app
-                    .hue_hunter()
-                    .end_session(&stop, End::Fail(Error::Sampler(error)));
-            }
-            Err(error) => eprintln!("[hue-hunter] could not sample the screen: {error}"),
-        }
-
-        if let Some(remaining) = FRAME.checked_sub(started.elapsed()) {
-            std::thread::sleep(remaining);
         }
     }
 }
