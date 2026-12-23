@@ -1,0 +1,43 @@
+{
+  "solution": {
+    "hue-hunter-sampler": {
+      "impact": "major",
+      "oldVersion": "0.1.0",
+      "newVersion": "0.2.0",
+      "tagName": "latest",
+      "constraints": [
+        {
+          "impact": "major",
+          "reason": "Appears in changelog section :boom: Breaking Change"
+        },
+        {
+          "impact": "patch",
+          "reason": "Appears in changelog section :house: Internal"
+        }
+      ],
+      "pkgJSONPath": "./rust-sampler/package.json"
+    },
+    "tauri-plugin-hue-hunter": {
+      "impact": "major",
+      "oldVersion": "0.0.0",
+      "newVersion": "0.1.0",
+      "tagName": "latest",
+      "constraints": [
+        {
+          "impact": "patch",
+          "reason": "Has dependency `workspace:*` on hue-hunter-sampler"
+        },
+        {
+          "impact": "major",
+          "reason": "Appears in changelog section :boom: Breaking Change"
+        },
+        {
+          "impact": "patch",
+          "reason": "Appears in changelog section :house: Internal"
+        }
+      ],
+      "pkgJSONPath": "./tauri-plugin/package.json"
+    }
+  },
+  "description": "## Release (2026-12-23)\n\n* hue-hunter-sampler 0.2.0 (major)\n* tauri-plugin-hue-hunter 0.1.0 (major)\n\n#### :boom: Breaking Change\n* `hue-hunter-sampler`, `tauri-plugin-hue-hunter`\n  * [#13](https://github.com/RobbieTheWagner/hue-hunter/pull/13) feat!: turn hue-hunter into a Tauri plugin and drop Electron ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### :house: Internal\n* `hue-hunter-sampler`, `tauri-plugin-hue-hunter`\n  * [#15](https://github.com/RobbieTheWagner/hue-hunter/pull/15) chore: release the crates with release-plan ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n* `tauri-plugin-hue-hunter`\n  * [#14](https://github.com/RobbieTheWagner/hue-hunter/pull/14) refactor: hand-write the magnifier page and drop the JS tooling ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n\n#### Committers: 1\n- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))\n"
+}
