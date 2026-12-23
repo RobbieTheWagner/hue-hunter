@@ -69,7 +69,7 @@ jobs:
             ${{ steps.explanation.outputs.text }}
 
       - name: Run CI on the Prepare Release PR
-        if: steps.release-pr.outputs.pull-request-operation == 'created' || steps.release-pr.outputs.pull-request-operation == 'updated'
+        if: steps.release-pr.outputs.pull-request-number != '' && steps.release-pr.outputs.pull-request-operation != 'closed'
         run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref release-preview
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
