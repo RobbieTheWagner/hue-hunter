@@ -17,7 +17,7 @@ A PR changes only the crates whose directories it touches. A release of `hue-hun
 
 ## Releasing
 
-1. Merging a labeled PR to `main` opens or updates a **Prepare Release** PR. It bumps the versions, updates `CHANGELOG.md`, and copies the new versions into `Cargo.toml` and `Cargo.lock`.
+1. Merging a labeled PR to `main` opens or updates a **Prepare Release** PR. It bumps the versions, updates `CHANGELOG.md`, and copies the new versions into `Cargo.toml` and `Cargo.lock`. Then it starts CI on that PR, because a PR the workflow opens doesn't trigger CI by itself. Wait for CI before merging.
 2. Merge the Prepare Release PR. `.github/workflows/publish.yml` publishes the sampler, then the plugin, to crates.io. Then it tags each released crate (for example `v0.2.0-hue-hunter-sampler`) and creates one GitHub release with the whole changelog entry, named after one of those tags.
 
 Publishing needs a `CARGO_REGISTRY_TOKEN` repository secret with publish rights to both crates. A version already on crates.io is skipped, so a failed run can be rerun.

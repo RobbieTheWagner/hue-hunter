@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 10
     needs: should-run-release-plan-prepare
     permissions:
+      actions: write
       contents: write
       issues: read
       pull-requests: write
@@ -53,6 +54,7 @@ jobs:
 
       - uses: peter-evans/create-pull-request@v8
         name: Create Prepare Release PR
+        id: release-pr
         with:
           commit-message: "Prepare Release using 'release-plan'"
           labels: "internal"
@@ -65,3 +67,9 @@ jobs:
             -----------------------------------------
 
             ${{ steps.explanation.outputs.text }}
+
+      - name: Run CI on the Prepare Release PR
+        if: steps.release-pr.outputs.pull-request-operation == 'created' || steps.release-pr.outputs.pull-request-operation == 'updated'
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref release-preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
