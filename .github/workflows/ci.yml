@@ -5,8 +5,18 @@ on:
     branches:
       - main
   pull_request: {}
+  # plan-release.yml dispatches this for the Prepare Release PR, whose pushes
+  # come from GITHUB_TOKEN and so don't trigger pull_request runs.
+  workflow_dispatch: {}
 
 jobs:
+  versions:
+    name: Cargo versions match package.json
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: node scripts/sync-cargo-versions.mjs --check
+
   rust:
     name: Rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

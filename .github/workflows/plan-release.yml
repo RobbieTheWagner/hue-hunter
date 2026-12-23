@@ -1,0 +1,75 @@
+name: Plan Release
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request_target: # This workflow has permissions on the repo, do NOT run code from PRs in this workflow. See https://securitylab.github.com/research/github-actions-preventing-pwn-requests/
+    types:
+      - labeled
+      - unlabeled
+
+concurrency:
+  group: plan-release # only the latest one of these should ever be running
+  cancel-in-progress: true
+
+jobs:
+  should-run-release-plan-prepare:
+    name: Should we run release-plan prepare?
+    runs-on: ubuntu-latest
+    outputs:
+      should-prepare: ${{ steps.should-prepare.outputs.should-prepare }}
+    steps:
+      - uses: release-plan/actions/should-prepare-release@v1
+        with:
+          ref: 'main'
+        id: should-prepare
+
+  create-prepare-release-pr:
+    name: Create Prepare Release PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: should-run-release-plan-prepare
+    permissions:
+      actions: write
+      contents: write
+      issues: read
+      pull-requests: write
+    if: needs.should-run-release-plan-prepare.outputs.should-prepare == 'true'
+    steps:
+      - uses: release-plan/actions/prepare@v1
+        name: Run release-plan prepare
+        with:
+          ref: 'main'
+        env:
+          GITHUB_AUTH: ${{ secrets.GITHUB_TOKEN }}
+        id: explanation
+
+      # release-plan only bumps package.json, so copy the new versions into
+      # Cargo.toml and Cargo.lock for the same PR.
+      - name: Sync Cargo versions
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          node scripts/sync-cargo-versions.mjs
+
+      - uses: peter-evans/create-pull-request@v8
+        name: Create Prepare Release PR
+        id: release-pr
+        with:
+          commit-message: "Prepare Release using 'release-plan'"
+          labels: "internal"
+          sign-commits: true
+          branch: release-preview
+          title: Prepare Release
+          body: |
+            This PR is a preview of the release that [release-plan](https://github.com/embroider-build/release-plan) has prepared. Merging it publishes the crates below to crates.io.
+
+            -----------------------------------------
+
+            ${{ steps.explanation.outputs.text }}
+
+      - name: Run CI on the Prepare Release PR
+        if: steps.release-pr.outputs.pull-request-number != '' && steps.release-pr.outputs.pull-request-operation != 'closed'
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref release-preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -9,3 +9,6 @@ target/
 .idea/
 *.swp
 *.swo
+
+# release-plan
+node_modules/

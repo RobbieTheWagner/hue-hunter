@@ -1,0 +1,18 @@
+{
+  "name": "hue-hunter-sampler",
+  "version": "0.1.0",
+  "description": "Version and release config for the hue-hunter-sampler crate. Nothing here is published to npm.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RobbieTheWagner/hue-hunter.git",
+    "directory": "rust-sampler"
+  },
+  "license": "MIT",
+  "release-plan": {
+    "skipNpmPublish": true,
+    "semverIncrementAs": {
+      "major": "minor",
+      "minor": "patch"
+    }
+  }
+}

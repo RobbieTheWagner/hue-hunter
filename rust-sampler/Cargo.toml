@@ -1,11 +1,12 @@
 [package]
 name = "hue-hunter-sampler"
-version = "0.2.0"
+version = "0.1.0"
 description = "Cross-platform screen pixel sampling for hue-hunter's color picker"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+exclude = ["package.json"]
 
 [features]
 # X11 direct capture (requires system library: libx11-dev on Linux)
