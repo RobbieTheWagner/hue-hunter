@@ -1,5 +1,23 @@
 # Changelog
 
+## Release (2026-12-23)
+
+* hue-hunter-sampler 0.2.0 (major)
+* tauri-plugin-hue-hunter 0.1.0 (major)
+
+#### :boom: Breaking Change
+* `hue-hunter-sampler`, `tauri-plugin-hue-hunter`
+  * [#13](https://github.com/RobbieTheWagner/hue-hunter/pull/13) feat!: turn hue-hunter into a Tauri plugin and drop Electron ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### :house: Internal
+* `hue-hunter-sampler`, `tauri-plugin-hue-hunter`
+  * [#15](https://github.com/RobbieTheWagner/hue-hunter/pull/15) chore: release the crates with release-plan ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+* `tauri-plugin-hue-hunter`
+  * [#14](https://github.com/RobbieTheWagner/hue-hunter/pull/14) refactor: hand-write the magnifier page and drop the JS tooling ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
+#### Committers: 1
+- Robbie Wagner ([@RobbieTheWagner](https://github.com/RobbieTheWagner))
+
 ## Release (2026-11-24)
 
 * hue-hunter 0.4.2 (patch)
